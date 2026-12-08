@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Subtitler · Mon compte</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <div class="brand">Sub<span>titler</span></div>
+      <nav>
+        <a href="index.html">Transcrire</a>
+        <a href="admin.html" id="admin-link" hidden>Administration</a>
+      </nav>
+      <div class="account" id="account" hidden>
+        <a id="account-name" href="account.html" title="Mon compte" aria-current="page"></a>
+        <button type="button" class="btn-ghost" id="logout">Se déconnecter</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <h1>Mon compte</h1>
+    <p class="lead" id="lead">Connecté en tant que <b id="username"></b>.</p>
+
+    <form id="password-form" class="card account-form">
+      <h2>Changer de mot de passe</h2>
+
+      <label class="label" for="current-password">Mot de passe actuel</label>
+      <input type="password" id="current-password" autocomplete="current-password" required>
+
+      <label class="label" for="new-password">Nouveau mot de passe (8 caractères minimum)</label>
+      <input type="password" id="new-password" autocomplete="new-password" minlength="8" required>
+
+      <label class="label" for="confirm-password">Confirmer le nouveau mot de passe</label>
+      <input type="password" id="confirm-password" autocomplete="new-password" minlength="8" required>
+
+      <div class="actions">
+        <button type="submit" id="submit">Changer le mot de passe</button>
+      </div>
+      <p class="message" id="message" hidden></p>
+      <p class="success" id="success" hidden>
+        Mot de passe changé. Vos autres sessions (autres navigateurs ou appareils) ont été déconnectées.
+      </p>
+    </form>
+
+    <p class="empty">Mot de passe oublié ? Demandez à l'administrateur de le réinitialiser.</p>
+  </main>
+
+  <script src="common.js"></script>
+  <script src="account.js"></script>
+</body>
+</html>

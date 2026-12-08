@@ -16,7 +16,10 @@ from fastapi.staticfiles import StaticFiles
 
 from subtitler import __version__, media
 from subtitler import transcription
-from subtitler.api.schemas import AppInfo, Credentials, JobOut, LoginOut, ModelOut, Stats, UserOut
+from subtitler.api.schemas import (
+    AccountOut, AccountUpdate, AppInfo, Credentials, JobOut, LoginOut, ModelOut, NewAccount,
+    PasswordChange, PasswordReset, Stats, UserOut,
+)
 from subtitler.config import Settings
 from subtitler.jobs.models import (
     ALLOWED_OUTPUTS, RESULT_FILENAMES, InputKind, Job, JobStatus, OutputKind,
@@ -26,7 +29,7 @@ from subtitler.jobs.store import JobStore
 from subtitler.jobs.worker import JobWorker
 from subtitler.transcription.base import Transcriber
 from subtitler.transcription.diarization import PyannoteDiarizer
-from subtitler.users import User, UserError, UserStore
+from subtitler.users import AccountDisabled, LoginThrottle, User, UserError, UserStore
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +84,7 @@ def create_app(
         users.ensure_admin(settings.admin_username, settings.admin_password)
     elif settings.admin_username:
         logger.warning("SUBTITLER_ADMIN_PASSWORD absent : compte administrateur non créé")
+    throttle = LoginThrottle(settings.login_max_attempts, timedelta(minutes=settings.login_lockout_minutes))
     models = _ModelCache(transcriber_factory)
     diarizer = (
         PyannoteDiarizer(settings.diarization_model, settings.device, settings.hf_token)
@@ -111,13 +115,15 @@ def create_app(
 
     app = FastAPI(title="Subtitler", version=__version__, lifespan=lifespan)
 
-    def current_user(request: Request) -> User:
+    def session_token(request: Request) -> str | None:
         # En-tête Bearer pour les clients API, cookie pour le navigateur.
         header = request.headers.get("authorization", "")
         if header.lower().startswith("bearer "):
-            token = header[7:].strip()
-        else:
-            token = request.cookies.get(SESSION_COOKIE)
+            return header[7:].strip()
+        return request.cookies.get(SESSION_COOKIE)
+
+    def current_user(request: Request) -> User:
+        token = session_token(request)
         user = users.user_for_token(token) if token else None
         if user is None:
             raise HTTPException(401, "Connexion requise")
@@ -183,10 +189,21 @@ def create_app(
         return open_session(user, response)
 
     @app.post("/api/auth/login")
-    def login(credentials: Credentials, response: Response) -> LoginOut:
-        user = users.authenticate(credentials.username, credentials.password)
+    def login(credentials: Credentials, request: Request, response: Response) -> LoginOut:
+        address = request.client.host if request.client else ""
+        if wait := throttle.retry_after(address, credentials.username):
+            raise HTTPException(
+                429, f"Trop de tentatives de connexion : réessayez dans {(wait + 59) // 60} min",
+                headers={"Retry-After": str(wait)},
+            )
+        try:
+            user = users.authenticate(credentials.username, credentials.password)
+        except AccountDisabled as error:
+            raise HTTPException(403, str(error)) from None
         if user is None:
+            throttle.failed(address, credentials.username)
             raise HTTPException(401, "Identifiant ou mot de passe incorrect")
+        throttle.succeeded(address, credentials.username)
         return open_session(user, response)
 
     @app.post("/api/auth/logout", status_code=204)
@@ -198,6 +215,55 @@ def create_app(
     @app.get("/api/auth/me")
     def me(user: CurrentUser) -> UserOut:
         return UserOut.from_user(user)
+
+    @app.post("/api/auth/password", status_code=204)
+    def change_password(change: PasswordChange, user: CurrentUser, request: Request) -> None:
+        if not users.check_current_password(user.id, change.current_password):
+            raise HTTPException(400, "Mot de passe actuel incorrect")
+        try:
+            # Les autres sessions (autre navigateur, appareil perdu) sont fermées.
+            users.set_password(user.id, change.new_password, keep_token=session_token(request))
+        except UserError as error:
+            raise HTTPException(400, str(error)) from None
+
+    # --- Gestion des comptes (administrateur) ---
+
+    def get_account_or_404(user_id: str) -> User:
+        account = users.get(user_id)
+        if account is None:
+            raise HTTPException(404, "Compte introuvable")
+        return account
+
+    @app.get("/api/admin/users")
+    def list_accounts(_: AdminUser) -> list[AccountOut]:
+        return [AccountOut.from_user(account) for account in users.all()]
+
+    @app.post("/api/admin/users", status_code=201)
+    def create_account(new: NewAccount, _: AdminUser) -> AccountOut:
+        try:
+            return AccountOut.from_user(users.create(new.username, new.password, is_admin=new.is_admin))
+        except UserError as error:
+            raise HTTPException(400, str(error)) from None
+
+    @app.patch("/api/admin/users/{user_id}")
+    def update_account(user_id: str, update: AccountUpdate, admin: AdminUser) -> AccountOut:
+        account = get_account_or_404(user_id)
+        # Empêche l'administrateur de se retirer lui-même l'accès à cette page.
+        if account.id == admin.id and (update.is_admin is False or update.is_active is False):
+            raise HTTPException(400, "Vous ne pouvez pas retirer vos propres droits ni désactiver votre compte")
+        if update.is_admin is not None:
+            users.set_admin(account.id, update.is_admin)
+        if update.is_active is not None:
+            users.set_active(account.id, update.is_active)
+        return AccountOut.from_user(users.get(account.id))
+
+    @app.post("/api/admin/users/{user_id}/password", status_code=204)
+    def reset_password(user_id: str, reset: PasswordReset, _: AdminUser) -> None:
+        account = get_account_or_404(user_id)
+        try:
+            users.set_password(account.id, reset.password)
+        except UserError as error:
+            raise HTTPException(400, str(error)) from None
 
     def check_job_limit(user: User) -> None:
         if store.count_unfinished(user.id) >= settings.max_jobs_per_user:

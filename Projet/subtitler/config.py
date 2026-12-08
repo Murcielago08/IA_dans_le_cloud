@@ -5,6 +5,25 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+def load_env_file(path: Path) -> None:
+    """Charge un fichier ``.env`` (lignes ``NOM=valeur``) dans l'environnement.
+
+    Une variable déjà définie dans le terminal garde sa valeur : le fichier
+    ne fait que compléter. Sans fichier, rien ne change (cas de Docker, où
+    Compose transmet lui-même le ``.env``).
+    """
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        name, value = (part.strip() for part in line.split("=", 1))
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        os.environ.setdefault(name, value)
+
+
 @dataclass(frozen=True)
 class Settings:
     """Paramètres de l'application.
@@ -28,6 +47,8 @@ class Settings:
     admin_password: str | None = None
     allow_signup: bool = True
     session_days: int = 7
+    login_max_attempts: int = 5  # échecs de connexion tolérés avant blocage temporaire
+    login_lockout_minutes: int = 15
     secure_cookies: bool = False  # True derrière HTTPS : le cookie de session n'est jamais envoyé en clair
 
     @property
@@ -57,5 +78,7 @@ class Settings:
             admin_password=env.get("SUBTITLER_ADMIN_PASSWORD", cls.admin_password),
             allow_signup=env.get("SUBTITLER_ALLOW_SIGNUP", "true").lower() in ("1", "true", "yes"),
             session_days=int(env.get("SUBTITLER_SESSION_DAYS", cls.session_days)),
+            login_max_attempts=int(env.get("SUBTITLER_LOGIN_MAX_ATTEMPTS", cls.login_max_attempts)),
+            login_lockout_minutes=int(env.get("SUBTITLER_LOGIN_LOCKOUT_MINUTES", cls.login_lockout_minutes)),
             secure_cookies=env.get("SUBTITLER_SECURE_COOKIES", "").lower() in ("1", "true", "yes"),
         )

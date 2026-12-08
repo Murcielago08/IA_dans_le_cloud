@@ -15,7 +15,7 @@
         <a href="admin.html" id="admin-link" aria-current="page" hidden>Administration</a>
       </nav>
       <div class="account" id="account" hidden>
-        <span id="account-name"></span>
+        <a id="account-name" href="account.html" title="Mon compte"></a>
         <button type="button" class="btn-ghost" id="logout">Se déconnecter</button>
       </div>
     </div>
@@ -77,6 +77,25 @@
         <span id="page-info"></span>
         <button type="button" class="btn-ghost" id="next-page">Suivant →</button>
       </div>
+    </section>
+
+    <section class="card">
+      <h2>Comptes utilisateurs</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Identifiant</th><th>Rôle</th><th>État</th><th>Créé le</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="accounts"></tbody>
+        </table>
+      </div>
+      <form class="new-account" id="new-account">
+        <input type="text" id="new-username" placeholder="Identifiant" autocomplete="off" required aria-label="Identifiant">
+        <input type="password" id="new-password" placeholder="Mot de passe (8 car. min.)" autocomplete="new-password" minlength="8" required aria-label="Mot de passe">
+        <label><input type="checkbox" id="new-is-admin"> Administrateur</label>
+        <button type="submit" class="btn-ghost">Créer le compte</button>
+      </form>
+      <p class="message" id="accounts-message" hidden></p>
     </section>
 
     <section class="card">

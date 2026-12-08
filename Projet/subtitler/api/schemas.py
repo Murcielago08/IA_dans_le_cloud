@@ -49,6 +49,36 @@ class UserOut(BaseModel):
         return cls(id=user.id, username=user.username, is_admin=user.is_admin)
 
 
+class AccountOut(UserOut):
+    """Compte vu par l'administrateur."""
+
+    is_active: bool
+    created_at: datetime
+
+    @classmethod
+    def from_user(cls, user: User) -> "AccountOut":
+        return cls(id=user.id, username=user.username, is_admin=user.is_admin,
+                   is_active=user.is_active, created_at=user.created_at)
+
+
+class NewAccount(Credentials):
+    is_admin: bool = False
+
+
+class AccountUpdate(BaseModel):
+    is_admin: bool | None = None
+    is_active: bool | None = None
+
+
+class PasswordChange(BaseModel):
+    current_password: str
+    new_password: str
+
+
+class PasswordReset(BaseModel):
+    password: str
+
+
 class LoginOut(BaseModel):
     user: UserOut
     token: str  # pour les clients API (en-tête « Authorization: Bearer ») ; le navigateur utilise le cookie

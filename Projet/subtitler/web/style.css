@@ -79,10 +79,13 @@ nav { margin-right: auto; }
 
 .account { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
 .account span { color: var(--text); font-weight: 600; }
+.account a { color: var(--text); font-weight: 600; text-decoration: none; }
+.account a:hover, .account a[aria-current="page"] { color: var(--accent); }
 
 /* Connexion */
 .login { max-width: 400px; margin: 40px auto 0; }
-.login input[type="text"], .login input[type="password"] {
+.login input[type="text"], .login input[type="password"],
+.account-form input[type="text"], .account-form input[type="password"] {
   width: 100%;
   padding: 9px 10px;
   border: 1px solid var(--border);
@@ -309,3 +312,21 @@ td.text details summary { cursor: pointer; overflow: hidden; text-overflow: elli
 td.text details[open] summary { white-space: normal; }
 .updated { color: var(--muted); font-size: 13px; }
 .hidden-note { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; }
+
+/* Comptes */
+.account-form { max-width: 400px; }
+.new-account { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+.new-account input[type="text"], .new-account input[type="password"] {
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.new-account label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
+.row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.row-actions .btn-ghost { padding: 4px 10px; font-size: 13px; }
+.badge.admin { background: var(--accent-soft); color: var(--accent); }
+.badge.disabled { background: var(--err-soft); color: var(--err); }
+.success { margin: 14px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--ok-soft); color: var(--ok); }

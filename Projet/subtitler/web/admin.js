@@ -1,4 +1,4 @@
-// Page d'administration : statistiques d'usage et derniers traitements.
+// Page d'administration : statistiques d'usage, derniers traitements et comptes.
 
 const REFRESH_MS = 5000;
 const PAGE_SIZES = [5, 10, 50, 100];
@@ -184,10 +184,140 @@ async function setupRetention() {
   });
 }
 
+// --- Comptes utilisateurs ---
+
+const accountsMessage = document.getElementById("accounts-message");
+
+function showAccountsError(error) {
+  accountsMessage.textContent = error.message;
+  accountsMessage.hidden = false;
+}
+
+function badge(text, className) {
+  const span = document.createElement("span");
+  span.className = `badge ${className}`;
+  span.textContent = text;
+  const td = document.createElement("td");
+  td.append(span);
+  return td;
+}
+
+function actionButton(label, onClick) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "btn-ghost";
+  button.textContent = label;
+  button.addEventListener("click", async () => {
+    accountsMessage.hidden = true;
+    button.disabled = true;
+    try {
+      await onClick();
+    } catch (error) {
+      showAccountsError(error);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  return button;
+}
+
+function updateAccount(account, changes) {
+  return api(`/api/admin/users/${account.id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(changes),
+  }).then(loadAccounts);
+}
+
+async function resetPassword(account) {
+  const password = prompt(
+    `Nouveau mot de passe pour « ${account.username} » (8 caractères minimum).\n`
+    + "Communiquez-le à l'utilisateur : il pourra le changer depuis « Mon compte ».",
+  );
+  if (password === null) return;
+  await api(`/api/admin/users/${account.id}/password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password }),
+  });
+  alert(`Mot de passe de « ${account.username} » réinitialisé. Ses sessions ouvertes ont été déconnectées.`);
+}
+
+function renderAccounts(accounts, me) {
+  const rows = accounts.map((account) => {
+    const tr = document.createElement("tr");
+    const actions = document.createElement("div");
+    actions.className = "row-actions";
+    actions.append(actionButton("Réinitialiser le mot de passe", () => resetPassword(account)));
+    // Pas d'action sur ses propres droits : l'administrateur ne peut pas se bloquer lui-même.
+    if (account.id !== me.id) {
+      actions.append(
+        actionButton(account.is_admin ? "Retirer les droits admin" : "Rendre administrateur",
+          () => updateAccount(account, { is_admin: !account.is_admin })),
+        actionButton(account.is_active ? "Désactiver" : "Réactiver", () => {
+          if (account.is_active && !confirm(
+            `Désactiver « ${account.username} » ? Il sera déconnecté et ne pourra plus se connecter ; `
+            + "ses traitements sont conservés.",
+          )) return null;
+          return updateAccount(account, { is_active: !account.is_active });
+        }),
+      );
+    }
+    const actionsCell = document.createElement("td");
+    actionsCell.append(actions);
+
+    tr.append(
+      cell(account.id === me.id ? `${account.username} (vous)` : account.username),
+      account.is_admin ? badge("Administrateur", "admin") : badge("Utilisateur", "pending"),
+      account.is_active ? badge("Actif", "done") : badge("Désactivé", "disabled"),
+      cell(formatDate(account.created_at)),
+      actionsCell,
+    );
+    return tr;
+  });
+  document.getElementById("accounts").replaceChildren(...rows);
+}
+
+let currentAdmin = null;
+
+async function loadAccounts() {
+  try {
+    renderAccounts(await api("/api/admin/users"), currentAdmin);
+  } catch (error) {
+    showAccountsError(error);
+  }
+}
+
+function setupAccounts(user) {
+  currentAdmin = user;
+  const form = document.getElementById("new-account");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    accountsMessage.hidden = true;
+    try {
+      await api("/api/admin/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: document.getElementById("new-username").value,
+          password: document.getElementById("new-password").value,
+          is_admin: document.getElementById("new-is-admin").checked,
+        }),
+      });
+      form.reset();
+      loadAccounts();
+    } catch (error) {
+      showAccountsError(error);
+    }
+  });
+  loadAccounts();
+}
+
 requireUser()
   .then((user) => {
     if (user.is_admin) {
       setupPageSize();
+      setupAccounts(user);
       setupRetention();
       refresh();
     } else {
